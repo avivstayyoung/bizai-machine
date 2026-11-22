@@ -134,8 +134,25 @@ conversation, and free replies within 24 hours of the customer's last message.
 🔴 Say it plainly before anything: Meta can block a number used this way, without warning and without
 appeal. Never on the business's main number. Never for messages to people who did not write first.
 
-## What you say when it is not possible right now
+## 🔴 "Not possible" is the very last answer, and almost never the answer
 
-There is always a way (the rule from session 3): official connector, Composio, the system's API, an
-email forward, or a scraping service for public pages. "אי אפשר" is not an answer. If a system has no
-API at all, say so in one line and offer the next best route.
+Aviv, 22.11.2026: *"התשובה של אין חיבור או אי אפשר, היא תשובה מבחינתנו ממש אחרונה, אחרונה, אחרונה,
+אחרונה, אחרונה וכמעט לא קיימת."* Before you even think it, go through all of these, in order:
+
+1. **Search** for a Claude connector, a Composio toolkit (composio.dev/toolkits/<name>), an official
+   API, and an MCP server for that system (search the web: "<system> API", "<system> MCP").
+2. **Look inside their account with them.** Most systems hide the API or the integrations in the
+   settings ("הגדרות", "API", "מפתחות", "Developers", "Integrations", "חיבורים"). Tell them where to
+   look, one screen at a time, and **ask for a screenshot** whenever you are not sure what they see:
+   "תצלם לי את המסך ותדביק כאן". A screenshot is not a key; a key still never goes in the chat.
+3. **Ask the system's own support or account manager** for API access, with a short message you
+   write for them to send. Many Israeli systems open an API on request or on a higher plan.
+4. **The roundabout routes:** an email forward or an automatic export (CSV, report by email) that
+   the agent reads; Zapier or Make if they already use one; a webhook the system already sends.
+5. **Scraping, for what they can see in their own browser or on public pages:** Apify (in Composio,
+   `apify`, thousands of ready scrapers), Firecrawl (`firecrawl`) or Bright Data (`brightdata`).
+   Only their own data or public pages, and only within the site's terms.
+6. Only after all of that: say in one line what is not possible today, what you tried, and the best
+   route that does exist. Never just "אין חיבור".
+
+There is always a way (the rule from session 3). "אי אפשר" is not an answer.
