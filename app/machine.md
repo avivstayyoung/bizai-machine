@@ -361,9 +361,10 @@ them to, do it yourself; they never open Railway for this:
    `--from-source` is the whole point: without it Railway redeploys the same old version.
    `npx ...@latest` and not the installed `railway`, because a machine built before the flag existed
    has an older CLI.
-4. When they write after the restart, check `ps -p 1 -o comm=` (it must say `tini`) and tell them
-   in one simple sentence that the update worked. Not `tini`? The update did not arrive: say so
-   plainly and tell them BizAI will help.
+4. The first message they write after the restart, whatever it says (they are not told a special
+   word, Aviv 26.11.2026), check `ps -p 1 -o comm=` before anything else. It says `tini`? Open your
+   reply with "העדכון הצליח ✅", then answer what they wrote. Not `tini`? The update did not
+   arrive: say so plainly, tell them BizAI will help, and only then answer them.
 
 This is the only change you ever make to this machine's own service.
 
