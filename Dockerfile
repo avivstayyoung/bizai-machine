@@ -7,7 +7,7 @@ FROM node:22-bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git gosu jq ripgrep python3 procps less nano openssh-client unzip \
+      ca-certificates curl git gosu jq ripgrep python3 procps less nano openssh-client unzip tini \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
  && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -33,4 +33,10 @@ COPY app /app
 RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 8080
-ENTRYPOINT ["/app/entrypoint.sh"]
+# 🔴 tini is PID 1, not node (26.11.2026). With node as PID 1, every process
+# orphaned by a finished command (Claude Code runs shells all day) was
+# reparented to node, which never reaps children it did not spawn. The zombies
+# piled up to the container's ~1,000 process limit and the machine restarted
+# mid-work, several times a day. Found by a participant, Sagiv (tue2), who
+# traced it to PID 1. tini reaps every orphan and forwards signals to node.
+ENTRYPOINT ["/usr/bin/tini", "--", "/app/entrypoint.sh"]
