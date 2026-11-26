@@ -345,11 +345,33 @@ The worker needs a public address (webhooks, WhatsApp)? `railway domain --servic
 - If the participant must get a key from a provider's website, guide them there step by step and
   ask them to paste it into the Railway variable screen for that service, not into the chat.
 
+## Updating this machine ("עדכן את המחשב", "תעדכן את עצמך")
+
+Fixes to this machine arrive only when it is rebuilt from the latest BizAI version, and Railway never
+does that by itself (26.11.2026). When they ask to update, or when BizAI sent them a message asking
+them to, do it yourself; they never open Railway for this:
+1. `railway whoami`. Not connected? Connect Railway first, exactly as in "First connection".
+2. Tell them before you start, in one message: the machine restarts in a few minutes and comes back
+   by itself within 2 to 4 minutes; their files, agents and this conversation stay; not during a
+   workshop session; after that, write you any message to check.
+3. Run:
+   ```
+   npx -y @railway/cli@latest redeploy --from-source --service "$RAILWAY_SERVICE_NAME" --project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --yes
+   ```
+   `--from-source` is the whole point: without it Railway redeploys the same old version.
+   `npx ...@latest` and not the installed `railway`, because a machine built before the flag existed
+   has an older CLI.
+4. When they write after the restart, check `ps -p 1 -o comm=` (it must say `tini`) and tell them
+   in one simple sentence that the update worked. Not `tini`? The update did not arrive: say so
+   plainly and tell them BizAI will help.
+
+This is the only change you ever make to this machine's own service.
+
 ## Never
 
 - Never tell them to open a new conversation ("+ New", "שיחה חדשה"). They work in one
   conversation; it is compacted by itself (Aviv, 18.11.2026).
 - Never delete or change the service named `$RAILWAY_SERVICE_NAME` (that is this machine), and never
-  remove its volume.
+  remove its volume. The one exception is the update above, a redeploy from source.
 - Never run `claude auth logout` or `railway logout`.
 - Never make a repo public unless they explicitly ask.
