@@ -2,6 +2,8 @@
 # Claude Code runs here in Remote Control server mode, so the participant
 # talks to it from the Claude app (phone or desktop) and every agent they
 # build lives, runs and keeps its keys on this machine and its Railway project.
+# A participant who works with ChatGPT connects Codex instead (remote control,
+# from the ChatGPT app). The image carries both; the setup page asks which.
 FROM node:22-bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -17,7 +19,11 @@ RUN apt-get update \
 
 # Updates arrive by redeploying (a rebuild pulls the latest), never by a
 # self-updater writing into a root-owned global prefix it cannot write.
-RUN npm install -g @anthropic-ai/claude-code@latest @railway/cli@latest && npm cache clean --force
+# Codex is here from 2.12.2026 (Aviv): a participant who works with ChatGPT
+# connects Codex on the setup page and never uses Claude. The npm package is a
+# complete Codex package (binary, rg, bwrap), which is what its remote-control
+# server needs in order to install itself under ~/.codex on the volume.
+RUN npm install -g @anthropic-ai/claude-code@latest @openai/codex@latest @railway/cli@latest && npm cache clean --force
 
 ENV HOME=/data/home \
     WORK_DIR=/data/work \
