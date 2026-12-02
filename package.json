@@ -2,5 +2,5 @@
   "name": "bizai-machine",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/*.test.mjs" }
+  "scripts": { "test": "CODEX_BIN=\"$PWD/test/fake-codex.sh\" node --test test/*.test.mjs" }
 }

@@ -23,6 +23,11 @@
   .hidden { display:none; }
   ol { padding-inline-start: 20px; line-height: 1.7; margin: 8px 0 0; }
   details { margin-top: 18px; color: var(--muted); font-size: 13px; }
+  .or { text-align:center; color:var(--muted); font-size:14px; margin:12px 0; }
+  .alt { background:#fff; color:var(--ink); border:1.5px solid var(--ink); }
+  .code { direction:ltr; text-align:center; font: 700 30px ui-monospace, Menlo, Consolas, monospace; letter-spacing:2px; background:#f0f1f4; border-radius:12px; padding:16px 10px; margin:12px 0 8px; user-select:all; }
+  .small { font-size:14px; color:var(--muted); margin:8px 0 0; }
+  .link { background:none; border:0; color:var(--brand); padding:6px 0; font-size:15px; font-weight:400; text-decoration:underline; width:auto; display:inline; }
   pre { direction:ltr; text-align:left; white-space:pre-wrap; word-break:break-all; font-size:12px; background:#f0f1f4; padding:10px; border-radius:8px; }
 </style>
 </head>
@@ -38,8 +43,43 @@
 
   <div class="card hidden" id="connect">
     <div class="step">שלב 1 מתוך 2</div>
-    <p class="big">מחברים את Claude למחשב</p>
+    <p class="big">מחברים את המחשב ל-AI שלכם</p>
     <button id="startBtn">התחברות ל-Claude</button>
+    <p class="or">עובדים עם ChatGPT ולא עם Claude?</p>
+    <button id="cxStartBtn" class="alt">התחברות ל-ChatGPT (Codex)</button>
+    <p id="cxStartMsg" class="small"></p>
+  </div>
+
+  <div class="card hidden" id="cxApprove">
+    <div class="step">שלב 2 מתוך 2</div>
+    <p class="big">מאשרים ב-ChatGPT</p>
+    <ol>
+      <li>לוחצים על הכפתור. ייפתח מסך של ChatGPT.</li>
+      <li>נכנסים שם לחשבון ה-ChatGPT שלכם.</li>
+      <li>מקלידים שם את הקוד הזה, ומאשרים:</li>
+    </ol>
+    <div class="code" id="cxCode"></div>
+    <button id="cxCopy" class="alt">העתקת הקוד</button>
+    <p></p>
+    <a class="btn" id="cxLink" target="_blank" rel="noopener">פתיחת מסך האישור של ChatGPT</a>
+    <p class="small">אחרי האישור העמוד הזה ממשיך לבד. הקוד בתוקף לרבע שעה.</p>
+    <button id="cxAgain" class="link">הקוד לא התקבל? קוד חדש</button>
+  </div>
+
+  <div class="card hidden" id="cxDone">
+    <p class="big ok">✓ המחשב מחובר ל-ChatGPT</p>
+    <p>נשאר להוסיף אותו לאפליקציה של ChatGPT, פעם אחת:</p>
+    <ol>
+      <li>לוחצים כאן על "קוד צימוד".</li>
+      <li>פותחים את ChatGPT בטלפון, ונכנסים ל-<b>Codex</b>.</li>
+      <li>מוסיפים מחשב עם קוד (Pair manually), ומקלידים את הקוד.</li>
+      <li>המחשב מופיע ברשימה<span id="cxNameWrap"> בשם <b id="cxName"></b></span>. בוחרים בו ומתחילים לכתוב.</li>
+    </ol>
+    <p></p>
+    <button id="pairBtn">קוד צימוד</button>
+    <div class="code hidden" id="pairCode"></div>
+    <p id="pairMsg" class="small"></p>
+    <p id="cxState"></p>
   </div>
 
   <div class="card hidden" id="approve">
@@ -70,7 +110,7 @@
 
   <div class="card hidden" id="closed">
     <p class="big">חלון ההתחברות נסגר</p>
-    <p>מטעמי אבטחה אפשר לחבר את Claude רק בשעה הראשונה אחרי שהמחשב עולה.</p>
+    <p>מטעמי אבטחה אפשר לחבר את המחשב רק בשעה הראשונה אחרי שהוא עולה.</p>
     <p>כדי לפתוח אותו שוב: ב-Railway, לוחצים על המחשב, ואז Restart.</p>
   </div>
 
@@ -78,19 +118,28 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let nonce = null;
-function show(id) { for (const s of ['connect','approve','done','closed']) $(s).classList.toggle('hidden', s !== id); }
+let nonce = null;      // a Claude login in progress
+let cxPending = false; // a ChatGPT login in progress
+const CARDS = ['connect','approve','cxApprove','done','cxDone','closed'];
+function show(...ids) { for (const s of CARDS) $(s).classList.toggle('hidden', !ids.includes(s)); }
 async function refresh() {
   const s = await (await fetch('/api/state')).json();
+  const cx = s.codex || {};
   $('noVolume').classList.toggle('hidden', s.volume);
   $('mname').textContent = s.machine;
   $('log').textContent = (s.log || []).join('\n');
   $('diag').classList.toggle('hidden', !(s.log || []).length);
-  if (s.loggedIn) {
-    show('done');
-    $('sub').textContent = 'הכל מוכן.';
+  if (s.loggedIn || cx.loggedIn) {
+    cxPending = false;
+    show(...(s.loggedIn ? ['done'] : []), ...(cx.loggedIn ? ['cxDone'] : []));
+    $('sub').textContent = cx.loggedIn && !s.loggedIn ? 'עוד צעד אחד: להוסיף את המחשב לאפליקציה.' : 'הכל מוכן.';
     $('rcState').innerHTML = s.remoteControl ? '<span class="ok">המחשב זמין עכשיו באפליקציה.</span>' : '<span class="warn">המחשב מתחבר מחדש, זה לוקח עד דקה.</span>';
-  } else if (!nonce) {
+    $('cxName').textContent = cx.name || '';
+    $('cxNameWrap').classList.toggle('hidden', !cx.name);
+    $('cxState').innerHTML = cx.remote === 'connected' ? '<span class="ok">המחשב זמין עכשיו לאפליקציה.</span>'
+      : cx.remote === 'error' ? '<span class="warn">המחשב לא הצליח להתחבר לשירות של ChatGPT. מרימים יד, או שואלים ב-AskBiz.</span>'
+      : '<span class="warn">המחשב מתחבר, זה לוקח עד דקה.</span>';
+  } else if (!nonce && !cxPending) {
     if (s.windowOpen) { show('connect'); $('sub').textContent = 'עוד שני שלבים קצרים והמחשב מוכן.'; }
     else { show('closed'); $('sub').textContent = ''; }
   }
@@ -114,7 +163,48 @@ $('codeBtn').onclick = async () => {
   const j2 = await (await fetch('/api/login/start', { method: 'POST' })).json().catch(() => ({}));
   if (j2.url) { nonce = j2.nonce; $('authLink').href = j2.url; $('code').value = ''; }
 };
-refresh(); setInterval(() => { if (!nonce) refresh(); }, 5000);
+
+// ChatGPT (Codex): the machine shows a code, the participant types it on ChatGPT's page,
+// and this page notices by itself that the machine is connected.
+async function cxStart() {
+  $('cxStartBtn').disabled = true; $('cxStartBtn').textContent = 'מכינים…'; $('cxStartMsg').textContent = '';
+  const r = await fetch('/api/codex/login/start', { method: 'POST' });
+  const j = await r.json().catch(() => ({}));
+  $('cxStartBtn').disabled = false; $('cxStartBtn').textContent = 'התחברות ל-ChatGPT (Codex)';
+  if (!r.ok) {
+    cxPending = false;
+    await refresh();
+    $('cxStartMsg').innerHTML = j.error === 'device_login_off'
+      ? '<span class="warn">בחשבון ה-ChatGPT שלכם התחברות עם קוד כבויה. מדליקים אותה בהגדרות האבטחה של ChatGPT, ולוחצים שוב.</span>'
+      : j.error === 'already_connected' ? '' : '<span class="warn">משהו לא עבד. נסו שוב בעוד דקה.</span>';
+    return;
+  }
+  cxPending = true;
+  $('cxCode').textContent = j.code; $('cxLink').href = j.url; show('cxApprove');
+}
+$('cxStartBtn').onclick = cxStart;
+$('cxAgain').onclick = cxStart;
+$('cxCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('cxCode').textContent); $('cxCopy').textContent = 'הועתק ✓'; } catch { $('cxCopy').textContent = 'מסמנים את הקוד ומעתיקים'; }
+  setTimeout(() => { $('cxCopy').textContent = 'העתקת הקוד'; }, 2500);
+};
+$('pairBtn').onclick = async () => {
+  $('pairBtn').disabled = true; $('pairMsg').textContent = 'מכינים קוד, עד חצי דקה…';
+  const r = await fetch('/api/codex/pair', { method: 'POST' });
+  const j = await r.json().catch(() => ({}));
+  $('pairBtn').disabled = false;
+  if (r.ok) {
+    $('pairCode').textContent = j.code; $('pairCode').classList.remove('hidden');
+    $('pairBtn').textContent = 'קוד צימוד חדש';
+    $('pairMsg').textContent = 'הקוד בתוקף לכמה דקות. פג? לוחצים שוב על הכפתור.';
+    return;
+  }
+  $('pairCode').classList.add('hidden');
+  $('pairMsg').innerHTML = j.error === 'window_closed'
+    ? '<span class="warn">מטעמי אבטחה אפשר לקבל קוד צימוד רק בשעה הראשונה אחרי שהמחשב עולה. ב-Railway לוחצים על המחשב, ואז Restart, וחוזרים לכאן.</span>'
+    : '<span class="warn">לא הצלחנו להכין קוד. מחכים דקה ולוחצים שוב.</span>';
+};
+refresh(); setInterval(() => { if (!nonce) refresh(); }, 4000);
 </script>
 </body>
 </html>

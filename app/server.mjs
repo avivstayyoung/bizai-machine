@@ -1,4 +1,8 @@
-// BizAI machine: the setup page and the supervisor for Claude Remote Control.
+// BizAI machine: the setup page and the supervisor for Claude Remote Control,
+// and, from 2.12.2026, for Codex remote control (Aviv: the whole setup of the
+// cloud computer must work for a participant who uses ChatGPT's Codex and never
+// installs Claude). The Codex side is at the bottom of each section below and
+// changes nothing on the Claude side.
 //
 // What the participant sees: one page on the machine's address. Before Claude
 // is connected it has one button ("connect Claude"), a link to Anthropic's
@@ -30,6 +34,7 @@ const PORT = Number(process.env.PORT || 8080);
 const HOME = process.env.HOME || '/data/home';
 const WORK_DIR = process.env.WORK_DIR || '/data/work';
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
+const CODEX = process.env.CODEX_BIN || 'codex';
 const SETUP_WINDOW_MIN = Number(process.env.SETUP_WINDOW_MIN || 60);
 const PERMISSION_MODE = process.env.PERMISSION_MODE || 'bypassPermissions';
 export const MACHINE_NAME = safeName(process.env.MACHINE_NAME || 'BizAI');
@@ -85,6 +90,49 @@ export function seedClaudeConfig(home = HOME, work = WORK_DIR) {
   if (!fs.existsSync(userMd)) fs.writeFileSync(userMd, '@.bizai/machine.md\n\n# הערות שלי\n');
 }
 
+// ---------- Codex config seeding (2.12.2026) ----------
+// The same three things the Claude seeding does, in Codex's own files:
+// - config.toml: no approval prompts and no sandbox (the Codex words for
+//   bypassPermissions: this is an isolated machine owned by one person, and a
+//   participant on a phone cannot answer a prompt for every command), WORK_DIR
+//   trusted, and the login kept in a file on the volume, not in a keyring the
+//   container does not have. Only keys that are missing are added, so a value
+//   the participant or Codex itself changed later is never put back.
+// - ~/.codex/AGENTS.md: the guide. Codex has no `@file` import, so the file is
+//   the Codex notes (codex.md) followed by machine.md itself. It is ours and
+//   rewritten on every start, like .bizai/machine.md. It is the global file,
+//   read in every conversation whatever folder it starts in.
+// - WORK_DIR/AGENTS.md: the participant's own notes, created once.
+export function seedCodexConfig(home = HOME, work = WORK_DIR) {
+  const dir = path.join(home, '.codex');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(work, { recursive: true });
+  const cfgPath = path.join(dir, 'config.toml');
+  let cfg = '';
+  try { cfg = fs.readFileSync(cfgPath, 'utf8'); } catch {}
+  const top = [
+    ['approval_policy', '"never"'],
+    ['sandbox_mode', '"danger-full-access"'],
+    ['cli_auth_credentials_store', '"file"'],
+    // machine.md alone is about 27 KB and the default limit for instruction files is 32 KiB.
+    ['project_doc_max_bytes', '262144'],
+  ];
+  // Top-level keys must come before the first [table], so missing ones go to the top.
+  const missing = top.filter(([k]) => !new RegExp(`^\\s*${k}\\s*=`, 'm').test(cfg)).map(([k, v]) => `${k} = ${v}`);
+  if (missing.length) cfg = `${missing.join('\n')}\n${cfg ? '\n' : ''}${cfg}`;
+  const table = `[projects.${JSON.stringify(work)}]`;
+  if (!cfg.includes(table)) cfg = `${cfg.replace(/\n*$/, '\n')}\n${table}\ntrust_level = "trusted"\n`;
+  fs.writeFileSync(cfgPath, cfg, { mode: 0o600 });
+
+  try {
+    const notes = fs.readFileSync(new URL('./codex.md', import.meta.url), 'utf8');
+    const guide = fs.readFileSync(new URL('./machine.md', import.meta.url), 'utf8');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), `${notes}\n\n---\n\n${guide}`);
+  } catch (e) { log(`codex guide not written: ${e.message}`); }
+  const userMd = path.join(work, 'AGENTS.md');
+  if (!fs.existsSync(userMd)) fs.writeFileSync(userMd, '# הערות שלי\n');
+}
+
 // ---------- the brain (mind), installed with the machine (Aviv, 17.11.2026) ----------
 // From the cohort of 18.11 the participant never installs anything: the image
 // carries mind.zip (Dockerfile, from guides.leanbizai.com/files/mind.zip), and
@@ -93,26 +141,85 @@ export function seedClaudeConfig(home = HOME, work = WORK_DIR) {
 // conversation instead. A marker file stops it from running twice; a new brain
 // version reaches a machine only when its volume has no marker (a new machine).
 const BRAIN_ZIP = process.env.BRAIN_ZIP || '/opt/mind.zip';
-export function installBrain(home = HOME, zip = BRAIN_ZIP) {
-  const dir = path.join(home, '.mind-plugin');
-  const marker = path.join(dir, '.installed');
-  if (fs.existsSync(marker)) return 'already';
-  if (!fs.existsSync(zip)) { log('brain: no mind.zip in the image, Claude installs it in the first chat'); return 'no_zip'; }
-  const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 120000, env: { ...process.env, HOME: home } });
+const brainRun = (home, cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 120000, env: { ...process.env, HOME: home } });
+const brainDir = (home) => path.join(home, '.mind-plugin');
+const brainBin = (home) => path.join(brainDir(home), 'mind', 'plugin', 'bin');
+
+// The files of the brain, unpacked once and shared by both installs. Whoever
+// connects second (Claude after Codex, or the other way) must not wipe the
+// folder the first one is already running from.
+function unpackBrain(home, zip) {
+  const dir = brainDir(home);
+  const live = ['.installed', '.installed-codex'].some((m) => fs.existsSync(path.join(dir, m)));
+  if (live && fs.existsSync(path.join(brainBin(home), 'mind'))) return 'ok';
+  if (!fs.existsSync(zip)) return 'no_zip';
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  let r = run('python3', ['-m', 'zipfile', '-e', zip, dir]);
+  const r = brainRun(home, 'python3', ['-m', 'zipfile', '-e', zip, dir]);
   if (r.status !== 0) { log(`brain: unzip failed ${String(r.stderr).slice(0, 200)}`); return 'unzip_failed'; }
-  const bin = path.join(dir, 'mind', 'plugin', 'bin');
-  try { for (const f of fs.readdirSync(bin)) fs.chmodSync(path.join(bin, f), 0o755); } catch {}
-  r = run(CLAUDE, ['plugin', 'marketplace', 'add', path.join(dir, 'mind')]);
+  try { for (const f of fs.readdirSync(brainBin(home))) fs.chmodSync(path.join(brainBin(home), f), 0o755); } catch {}
+  return 'ok';
+}
+
+export function installBrain(home = HOME, zip = BRAIN_ZIP) {
+  const dir = brainDir(home);
+  const marker = path.join(dir, '.installed');
+  if (fs.existsSync(marker)) return 'already';
+  const u = unpackBrain(home, zip);
+  if (u === 'no_zip') { log('brain: no mind.zip in the image, Claude installs it in the first chat'); return 'no_zip'; }
+  if (u !== 'ok') return u;
+  const bin = brainBin(home);
+  let r = brainRun(home, CLAUDE, ['plugin', 'marketplace', 'add', path.join(dir, 'mind')]);
   if (r.status !== 0 && !/already/i.test(`${r.stdout}${r.stderr}`)) { log(`brain: marketplace add failed ${String(r.stderr || r.stdout).slice(0, 200)}`); return 'marketplace_failed'; }
-  r = run(CLAUDE, ['plugin', 'install', 'mind@mind']);
+  r = brainRun(home, CLAUDE, ['plugin', 'install', 'mind@mind']);
   if (r.status !== 0 && !/already/i.test(`${r.stdout}${r.stderr}`)) { log(`brain: install failed ${String(r.stderr || r.stdout).slice(0, 200)}`); return 'install_failed'; }
-  r = run(path.join(bin, 'mind'), ['allow']);
+  r = brainRun(home, path.join(bin, 'mind'), ['allow']);
   if (r.status !== 0) log(`brain: allow failed ${String(r.stderr || r.stdout).slice(0, 200)}`);
   fs.writeFileSync(marker, new Date().toISOString());
   log('brain: installed');
+  return 'installed';
+}
+
+// ---------- the brain on Codex (Aviv, 2.12.2026: whatever the machine builds for Claude is built for Codex too) ----------
+// Checked by running it on 2.12.2026 against Codex CLI 0.173.0: Codex reads the
+// brain's Claude marketplace as it is (`.claude-plugin/marketplace.json`), so
+// the same folder installs with `codex plugin marketplace add` + `codex plugin add`.
+// Three things differ from the Claude install, and each is handled here:
+// 1. On Claude the brain's hooks create the notes folder in the first session.
+//    Codex runs a plugin's hooks only after its user has trusted them, and on a
+//    machine with no screen nobody is asked, so the notes folder is created here
+//    (`mind init`, which is safe on an existing folder).
+// 2. For the same reason the guide (codex.md) has Codex load the brain itself at
+//    the start of a conversation, and a `mind` wrapper is written to ~/.local/bin,
+//    which is on PATH, so the plain command the brain's skills use is found.
+// 3. `mind allow` writes Claude's permission file. Codex has none; skipped.
+// Not solved here, and it cannot be from this repo: the brain's nightly tidy-up
+// calls the `claude` command (the mind binary says "the daily consolidation
+// needs Claude Code"). On a machine connected only to Codex, saving and reading
+// work, and the nightly tidy-up does not run until the brain supports Codex.
+export function installBrainCodex(home = HOME, zip = BRAIN_ZIP) {
+  const dir = brainDir(home);
+  const marker = path.join(dir, '.installed-codex');
+  if (fs.existsSync(marker)) return 'already';
+  const u = unpackBrain(home, zip);
+  if (u === 'no_zip') { log('brain (codex): no mind.zip in the image, Codex installs it in the first chat'); return 'no_zip'; }
+  if (u !== 'ok') return u;
+  const bin = brainBin(home);
+  let r = brainRun(home, CODEX, ['plugin', 'marketplace', 'add', path.join(dir, 'mind')]);
+  if (r.status !== 0 && !/already/i.test(`${r.stdout}${r.stderr}`)) { log(`brain (codex): marketplace add failed ${String(r.stderr || r.stdout || r.error?.message).slice(0, 200)}`); return 'marketplace_failed'; }
+  r = brainRun(home, CODEX, ['plugin', 'add', 'mind@mind']);
+  if (r.status !== 0 && !/already/i.test(`${r.stdout}${r.stderr}`)) { log(`brain (codex): install failed ${String(r.stderr || r.stdout).slice(0, 200)}`); return 'install_failed'; }
+  try {
+    const local = path.join(home, '.local', 'bin');
+    fs.mkdirSync(local, { recursive: true });
+    // A wrapper, not a symlink: the brain's launcher finds its binary from its own
+    // path, and through a link it looks for it in ~/.local/bin (seen 2.12.2026).
+    fs.writeFileSync(path.join(local, 'mind'), `#!/bin/sh\nexec "${path.join(bin, 'mind')}" "$@"\n`, { mode: 0o755 });
+  } catch (e) { log(`brain (codex): mind not put on PATH: ${e.message}`); }
+  r = brainRun(home, path.join(bin, 'mind'), ['init', '--vault', path.join(home, 'Mind'), '--lang', 'he']);
+  if (r.status !== 0) log(`brain (codex): init failed ${String(r.stderr || r.stdout).slice(0, 200)}`);
+  fs.writeFileSync(marker, new Date().toISOString());
+  log('brain (codex): installed');
   return 'installed';
 }
 
@@ -201,6 +308,99 @@ function startRemoteControl() {
   setTimeout(() => { if (rc.proc === proc) rc.restarts = 0; }, 600000).unref();
 }
 
+// ---------- Codex: login (2.12.2026) ----------
+// `codex login --device-auth` prints a fixed address and a one-time code, and
+// then waits by itself until the participant has typed the code on that page
+// (up to 15 minutes). Nothing is pasted back here, so there is no nonce: the
+// page shows the code and polls /api/state until the login exists.
+// The same known gap as on the Claude side, with the same two limits: while
+// nobody is connected and the window is open, whoever has this address can
+// connect THEIR ChatGPT account.
+export function codexStatus() {
+  const r = spawnSync(CODEX, ['login', 'status'], { encoding: 'utf8', timeout: 20000, env: process.env });
+  return { loggedIn: r.status === 0 };
+}
+
+let cxLogin = null; // { proc, url, code, out, done, ok }
+
+function startCodexLogin() {
+  if (cxLogin && !cxLogin.done) cxLogin.proc.kill('SIGKILL');
+  const proc = spawn(CODEX, ['login', '--device-auth'], { cwd: WORK_DIR, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const state = { proc, url: null, code: null, out: '', done: false, ok: false };
+  cxLogin = state;
+  const onData = (b) => {
+    state.out += stripAnsi(b.toString());
+    const u = state.out.match(/https:\/\/\S+\/codex\/device\S*/);
+    if (u && !state.url) state.url = u[0];
+    // The code is alone on the line after "Enter this one-time code (expires in 15 minutes)".
+    const c = state.out.match(/one-time code[^\n]*\n\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+)\s*(?:\n|$)/i);
+    if (c && !state.code) state.code = c[1];
+  };
+  proc.stdout.on('data', onData);
+  proc.stderr.on('data', onData);
+  proc.on('error', (e) => { state.done = true; state.out += String(e.message); log(`codex login did not start: ${e.message}`); });
+  proc.on('exit', (code) => {
+    state.done = true; state.ok = code === 0;
+    log(`codex login exited ${code}`);
+    if (state !== cxLogin || !state.ok) return;
+    log('codex login ok');
+    installBrainCodex();
+    startCodexRemote();
+  });
+  setTimeout(() => { if (!state.done) proc.kill('SIGKILL'); }, 16 * 60000).unref();
+  return state;
+}
+
+// ---------- Codex: remote control (2.12.2026) ----------
+// `codex remote-control start` starts Codex's own background server with remote
+// control on and saves that choice under ~/.codex, on the volume. It is safe to
+// run again (it answers "already running"), so the machine does not supervise a
+// process here: it asks again every two minutes, which also brings the server
+// back after it died. `codex remote-control pair` then gives a short-lived code
+// the participant types into the ChatGPT app to add this machine to it.
+// 🔴 Experimental on OpenAI's side (the CLI itself marks the command so), and
+// not run end to end by us before this was written: the first real machine is
+// the test. Every answer is logged, and the page shows the log during setup.
+const cx = { status: 'off', name: null, busy: false, timer: null, lastError: null };
+
+function runCodexJson(args, ms = 90000) {
+  return new Promise((resolve) => {
+    let out = '', err = '';
+    let proc;
+    try { proc = spawn(CODEX, args, { cwd: WORK_DIR, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (e) { return resolve({ code: -1, json: null, err: e.message }); }
+    const kill = setTimeout(() => proc.kill('SIGKILL'), ms);
+    proc.stdout.on('data', (b) => { out += b; });
+    proc.stderr.on('data', (b) => { err += b; });
+    proc.on('error', (e) => { clearTimeout(kill); resolve({ code: -1, json: null, err: e.message }); });
+    proc.on('exit', (code) => {
+      clearTimeout(kill);
+      let json = null;
+      // One JSON object on stdout; warnings may come before it.
+      for (const l of stripAnsi(out).split('\n').reverse()) { try { json = JSON.parse(l); break; } catch {} }
+      resolve({ code, json, err: stripAnsi(err || out).trim().slice(-300) });
+    });
+  });
+}
+
+export async function startCodexRemote() {
+  if (cx.busy) return cx.status;
+  cx.busy = true;
+  try {
+    const r = await runCodexJson(['remote-control', 'start', '--json']);
+    const status = r.json?.status || null;
+    if (r.code === 0 && (status === 'connected' || status === 'connecting')) {
+      if (cx.status !== status) log(`codex remote-control: ${status} as ${r.json.serverName || '?'}`);
+      cx.status = status; cx.name = r.json.serverName || cx.name; cx.lastError = null;
+    } else {
+      if (cx.lastError !== r.err) log(`codex remote-control failed (${r.code}): ${r.err}`);
+      cx.status = 'error'; cx.lastError = r.err;
+    }
+  } finally { cx.busy = false; }
+  if (!cx.timer) cx.timer = setInterval(() => { if (codexStatus().loggedIn) startCodexRemote(); else cx.status = 'off'; }, 120000).unref();
+  return cx.status;
+}
+
 // ---------- HTTP ----------
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
@@ -221,10 +421,13 @@ function volumeMounted() {
 
 export function stateNow() {
   const auth = authStatus();
+  const codexIn = codexStatus().loggedIn;
   return {
     loggedIn: !!auth.loggedIn,
     machine: MACHINE_NAME,
     remoteControl: rc.running,
+    // remote: off | connecting | connected | error. name: what the ChatGPT app calls this machine.
+    codex: { loggedIn: codexIn, remote: codexIn ? cx.status : 'off', name: cx.name },
     windowOpen: setupWindowOpen(),
     volume: volumeMounted(),
     log: setupWindowOpen() ? ring.slice(-25) : [],
@@ -266,15 +469,47 @@ export const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/codex/login/start') {
+    if (codexStatus().loggedIn) return send(res, 409, { error: 'already_connected' });
+    if (!setupWindowOpen()) return send(res, 403, { error: 'window_closed' });
+    const s = startCodexLogin();
+    await waitFor(() => (s.url && s.code) || s.done, 30000);
+    if (!s.url || !s.code) {
+      if (!s.done) s.proc.kill('SIGKILL');
+      // ChatGPT accounts and workspaces can have device-code login switched off.
+      const off = /device code login is not enabled|not enabled/i.test(s.out);
+      return send(res, 500, { error: off ? 'device_login_off' : 'no_login_code', detail: s.out.slice(-400) });
+    }
+    return send(res, 200, { url: s.url, code: s.code });
+  }
+
+  // A pairing code adds a device that can then run anything on this machine, so
+  // it is given only where a login is: inside the setup window. A second phone
+  // later = Restart in Railway, the same answer as for a new login.
+  if (req.method === 'POST' && url.pathname === '/api/codex/pair') {
+    if (!codexStatus().loggedIn) return send(res, 409, { error: 'not_connected' });
+    if (!setupWindowOpen()) return send(res, 403, { error: 'window_closed' });
+    const st = await startCodexRemote();
+    if (st === 'error') return send(res, 500, { error: 'remote_control_failed', detail: cx.lastError });
+    const r = await runCodexJson(['remote-control', 'pair', '--json'], 45000);
+    const code = r.json?.manualPairingCode || r.json?.manual_pairing_code;
+    if (r.code !== 0 || !code) { log(`codex pair failed (${r.code}): ${r.err}`); return send(res, 500, { error: 'pair_failed', detail: r.err }); }
+    log('codex pairing code issued');
+    return send(res, 200, { code, expiresAt: r.json.expiresAt || r.json.expires_at || null, name: cx.name });
+  }
+
   send(res, 404, { error: 'not_found' });
 });
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   seedClaudeConfig();
   installBrain();
+  // The Codex side never stops the machine from starting: a participant on Claude must not notice it.
+  try { seedCodexConfig(); installBrainCodex(); } catch (e) { log(`codex setup skipped: ${e.message}`); }
   server.listen(PORT, '0.0.0.0', () => log(`BizAI machine "${MACHINE_NAME}" listening on ${PORT}`));
   if (authStatus().loggedIn) startRemoteControl();
   else log('waiting for Claude login on the setup page');
+  if (codexStatus().loggedIn) startCodexRemote();
   const stop = () => { rc.stopped = true; rc.proc?.kill('SIGTERM'); process.exit(0); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
