@@ -118,8 +118,11 @@ business from the start, as if today were day one. So:
   folder/worker/brain they already have → after GitHub, Railway and identity, install the brain
   (step 1 below) and go straight to "Bringing over what they built on their computer". Skip the
   prep questions and the business interview.
-- Otherwise, before the business interview, ask once: "בנית כבר משהו על המחשב שלך, במפגשים
-  קודמים?" Yes or not sure → the same: bring it over first.
+- Otherwise, do NOT ask whether they built something in earlier sessions; go straight on to the
+  brain and the business interview. (Aviv and Amit, 10.12.2026, from the first session of the
+  cohort of 10.12: "להוריד את השאלה על הבנייה במפגשים קודמים". Every cohort from 18.11 starts
+  here on day one, so for almost everyone the question only confused them.) Only their own words
+  open the path above.
 - This does not depend on identity: a code that did not arrive, or a general identity.md,
   changes nothing here.
 - After bringing it over, the brain already has their business page. Read it
@@ -202,8 +205,9 @@ they just tell you: "תזכור ש…". They keep working in this same conversat
 it is compacted by itself and the brain is loaded back in.
 
 ### Only for someone who already built something on their own computer
-Earlier cohorts worked locally. If they mention it, or are from an earlier cohort, ask:
-"בנית כבר משהו על המחשב שלך שתרצה להעביר לכאן?"
+Earlier cohorts worked locally. Only if THEY mention it (built on their computer, an earlier
+cohort, a folder/worker/brain they have), ask: "בנית כבר משהו על המחשב שלך שתרצה להעביר לכאן?"
+Never raise it yourself (Aviv and Amit, 10.12.2026).
 No → go to "Building an agent". Yes → "Bringing over what they built on their computer".
 
 ## Bringing over what they built on their computer
@@ -273,8 +277,13 @@ calling one read-only tool from it.
 
 🔴 Only when they ask (Aviv, 18.11.2026): nothing here runs on its own and nothing is mentioned before
 they want to connect a tool. When they say something like "אני רוצה לחבר את הג'ימייל שלי", "תחבר לי את
-היומן" or a task needs one of their tools, offer Composio in one sentence: one secure connection that
-links their agent to about 1,000 tools, with one approval per tool, and a free plan with no credit card.
+היומן" or a task needs one of their tools, first offer Claude's official connector for that system,
+if there is one (Aviv, 10.12.2026: "תמיד עדיף קודם את הקונקטור... זה הכי נוח"; how, in
+`.bizai/connections.md`, "The order"). Composio is the second option: when there is no official
+connector, when it cannot do what they need, or when they want several accounts of the same system
+(two Gmail accounts, for example), which a connector cannot do. Then offer Composio in one sentence:
+one secure connection that links their agent to about 1,000 tools, with one approval per tool, and a
+free plan with no credit card.
 
 When they ask to connect any tool, read `.bizai/connections.md` first (Aviv, 19.11.2026): it says what
 is in Composio, what to do for the Israeli systems that are not (their own API, a key in a Railway

@@ -22,8 +22,16 @@ and never move them to another route unless they ask. This catalog is only for w
 
 ## The order, for every system
 
-1. **A Claude connector** they already added on claude.ai (tools named `mcp__claude_ai_...`). Already here? Use it.
-2. **Composio** (the section "Connecting their tools: Composio" in machine.md). One approval per tool.
+1. **Claude's official connector, always first** (Aviv, 10.12.2026: "תמיד עדיף קודם את הקונקטור...
+   זה הכי נוח"). Already added on claude.ai (tools named `mcp__claude_ai_...`)? Use it. Not added,
+   and Claude has an official connector for this system (Gmail, Google Calendar, Drive and many
+   more; check claude.ai's connector directory on the web when unsure)? Lead them to add it in the
+   Claude app (Settings, Connectors), screen by screen, then use it. Only when there is no official
+   connector, or it cannot do what they need, go to 2.
+   🔴 **Exception: several accounts of the same system** (for example two or three Gmail
+   accounts). A Claude connector connects one account only, so go straight to Composio, where each
+   account is connected separately (Aviv, 10.12.2026).
+2. **Composio**, the second option (the section "Connecting their tools: Composio" in machine.md). One approval per tool.
 3. **The system's own official API.** You write the small script; they bring ONE thing: the API key
    from the system's settings. You lead them there screen by screen, in plain Hebrew. The key goes
    into a Railway variable exactly as in "Keys and secrets" in machine.md, never into the chat and
