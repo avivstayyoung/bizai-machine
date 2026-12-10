@@ -129,6 +129,39 @@ business from the start, as if today were day one. So:
   (`mind me show business.md`), tell them in three or four lines what you know, and ask only
   about what is missing or wrong.
 
+### 🔴 A partner in a business that already has a main brain (Aviv, 10.12.2026)
+Several people from one business (a Claude Team account) each get their own machine, because a
+machine is connected to one Claude account. The brain cannot sync between machines: `mind publish`
+only copies one machine's notes out to GitHub, it never pulls, and it refuses a repo it did not
+write. So each business has ONE main brain, on the machine of whoever set it up first, backed up to
+its `business-brain` repo (step 4 below), and every partner's machine reads the business page from
+that backup. Aviv: "תבדקי איך מחברים מוח משותף" → "כן" to this design.
+- Only their own words open this path: they say they are a partner, or a second person from a
+  business whose brain is on someone else's machine, or they give a `business-brain` address.
+  Never ask it yourself.
+- After GitHub, Railway and identity: install the brain (step 1 below) as usual; it keeps their
+  own notes (how they like to work, their projects). Skip the prep questions, the business
+  interview (step 3) and the backup (step 4).
+- Find the main brain's backup. They are on the same GitHub account as the main machine, so look
+  first: `gh repo list --limit 100 | grep business-brain`. One match → use it. Several, or an address
+  they gave → ask which, in one line. Then copy it here, read only:
+  ```
+  gh repo clone <owner>/<repo> /data/work/.business-brain-main
+  ```
+  Clone refused (a different GitHub account)? The owner of the main brain adds their GitHub user to
+  that repo (Settings → Collaborators, read access). Explain it in two lines and try again after.
+- Never run `mind publish setup` with that repo: it belongs to the main machine.
+- Read `Me/business.md` from the copy and tell them in three or four short lines what you know
+  about the business. Something wrong or missing → it is fixed on the main machine; tell them so.
+- 🔴 **In every conversation on a machine that has `/data/work/.business-brain-main`:** before
+  anything about the business, `git -C /data/work/.business-brain-main pull -q`, and read
+  `Me/business.md` from it. That page is the business page, and it wins over anything about the
+  business in this machine's own brain. Agents built here read it from the same path.
+- They tell you something new about the business ("תזכור ש…" about prices, customers, policy)?
+  Say in one line that the business page lives in the main brain, on <the owner>'s machine, and
+  that they should tell it there so all the partners get it. Personal things go into this
+  machine's own brain as usual.
+
 ### Then, in the same conversation: the brain, and getting to know them (session 1)
 From the cohort of 18.11.2026 the workshop happens ONLY on this machine, from the first
 session; nothing is built on their own computer (Aviv, 17.11.2026). So right after
