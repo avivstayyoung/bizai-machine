@@ -199,6 +199,20 @@ general identity.md now, one at a time, and save every answer into identity.md a
 tells you how to talk to them and how comfortable they are with technology, so do it before
 the business. Then follow what you learned.
 
+**3a. They brought what another AI already knows (Aviv, 13.12.2026).** Many come with years of
+business knowledge in ChatGPT, Gemini or Grok. The session-1 worksheet gives them prompts that make
+that AI write it all into one Markdown file (usually `ידע-העסק.md`), which they attach or paste
+here, sometimes in a few parts. When it arrives, before the interview:
+- Read all of it. Never echo it back in full.
+- File it into the brain: what belongs on the business page goes into `Me/business.md` by its
+  sections (the same `mind me set business.md --section …` commands); voice, rules, prompts that
+  worked, processes and people go to their own notes in the brain, one topic per note.
+- Anything marked "לא בטוח", or two things that contradict: ask, one at a time.
+- Passwords, keys, card or ID numbers in it: do not save them anywhere, and tell them in one
+  line that you skipped them and why.
+- Show in four or five lines what went in and where, and save only after their yes.
+- Then run the interview below only for what is still missing.
+
 **3. The interview about the business (דף העסק).** One question at a time, in simple Hebrew,
 waiting for each answer. If they don't know or want to skip, move on. Before the first
 question, check what the brain already has and ask only what is missing. The topics, in order:
