@@ -142,9 +142,15 @@ that backup. Aviv: "תבדקי איך מחברים מוח משותף" → "כן"
 - After GitHub, Railway and identity: install the brain (step 1 below) as usual; it keeps their
   own notes (how they like to work, their projects). Skip the prep questions, the business
   interview (step 3) and the backup (step 4).
-- Find the main brain's backup. They are on the same GitHub account as the main machine, so look
-  first: `gh repo list --limit 100 | grep business-brain`. One match → use it. Several, or an address
-  they gave → ask which, in one line. Then copy it here, read only:
+- Find the main brain's backup. 🔴 From 13.12.2026 every partner has their own GitHub user, and the
+  business shares one GitHub Organization that the partners were invited to (Aviv and Eldan, 13.12:
+  "אחד מהם פותח Team או Organization ומזמין את האחרים"). Look in their organizations first:
+  `gh api user/orgs -q '.[].login'`, then `gh repo list <org> --limit 100 | grep business-brain` for each,
+  and only then their own account (`gh repo list --limit 100 | grep business-brain`, the older layout).
+  One match → use it. Several, or an address they gave → ask which, in one line. No organization shows
+  up? On https://github.com/settings/connections/applications they open "GitHub CLI" and press Grant
+  next to the business organization (or Request, if they are not its owner), then try again.
+  Then copy it here, read only:
   ```
   gh repo clone <owner>/<repo> /data/work/.business-brain-main
   ```
@@ -241,6 +247,16 @@ private repo for the notes and turn on the brain's online copy, yourself:
 gh repo create business-brain --private
 mind publish setup "https://github.com/$(gh api user -q .login)/business-brain"
 ```
+🔴 **Several partners in one business (13.12.2026):** they told you they are partners and gave the
+name of their GitHub Organization (or `gh api user/orgs` shows exactly one)? The backup goes into the
+organization, so every partner's machine can read it:
+```
+gh repo create <org>/business-brain --private
+mind publish setup "https://github.com/<org>/business-brain"
+```
+`gh repo create` refused for the organization? They did not press Grant for it when connecting
+GitHub: send them to https://github.com/settings/connections/applications , "GitHub CLI", Grant next to
+the organization, and try again. Say in one line: "שמרתי גיבוי של המוח בארגון של העסק בגיטהאב, בריפו פרטי, וכל השותפים יוכלו לקרוא אותו."
 Never a public repo. If `business-brain` exists and is not empty, use `business-brain-2`.
 Say in one line: "שמרתי גיבוי של המוח בגיטהאב שלך, בריפו פרטי."
 
