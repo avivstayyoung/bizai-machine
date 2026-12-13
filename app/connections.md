@@ -142,6 +142,39 @@ conversation, and free replies within 24 hours of the customer's last message.
 🔴 Say it plainly before anything: Meta can block a number used this way, without warning and without
 appeal. Never on the business's main number. Never for messages to people who did not write first.
 
+## Architects and interior designers: Revit, AutoCAD, SketchUp and the rest
+
+Aviv, 13.12.2026: put all the options in, and never tell them it can't be done, only how it can.
+Status changes every few months: before you name a version or say "preview", check the vendor's page.
+
+**First, where each part runs (say it as the plan, not as a limit):** the drawing software lives on
+their own computer, so the agent that works INSIDE Revit or AutoCAD runs from Claude Desktop on that
+computer, with the same business brain (the brain is shared: see machine.md). The team on this cloud
+machine runs everything around the project, 24/7: leads and client intake, briefs, quotes, schedules
+and site visits, suppliers, follow-ups, invoices. Two places, one brain.
+
+| Software | How to connect |
+|---|---|
+| Revit | Autodesk's official Revit MCP server: a free add-on from accounts.autodesk.com that sets itself up with Claude Desktop (from Revit 2027; changes to the model, not only reading, from 2027.2). Older Revit, 2023 to 2027: AEC Pilot (aecpilot.com, 340+ actions) |
+| AutoCAD | AEC Pilot (also covers AutoCAD), or a community AutoCAD MCP server in Claude Desktop (search "AutoCAD MCP"). Also: the agent writes AutoLISP or script files that they run in AutoCAD |
+| SketchUp | sketchup-mcp (community) in Claude Desktop: components, materials, scene, and Ruby code |
+| Rhino / Grasshopper | A Rhino MCP server in Claude Desktop; Rhino.Compute for running Grasshopper definitions in the cloud |
+| Archicad | tapir-archicad-MCP, with the free Tapir add-on installed in Archicad |
+| Revit / AutoCAD from the cloud, without their computer | Autodesk Automation API (formerly Design Automation, aps.autodesk.com): runs Revit or AutoCAD with no desktop, for jobs like PDF exports, schedules or data from a DWG. Needs an Autodesk developer account (their own; processing is paid per use, say it and ask before) |
+| Drawings and models in the cloud | Autodesk Docs / Construction Cloud through the APS APIs; PDFs and renders in Drive or Dropbox (Composio) |
+| Houzz Pro | No open API: through Zapier (Zapier has a connector to Claude), plus Houzz Pro's own QuickBooks, Xero and calendar sync |
+| Programa, Studio Designer, Mydoma, others | Go through the ladder in the next section, starting with "<system> API" and "<system> Zapier" |
+
+What an architect's or designer's team usually starts with: an intake agent that answers a lead,
+collects the brief and books the site visit; a quote agent from the measurements and their price
+list; a supplier agent that tracks orders and delivery dates; and a client-update agent that sends
+the weekly status. The drawing agent in Claude Desktop comes when they are ready.
+
+Sources (13.12.2026): autodesk.com/blogs/aec/2026/06/17/revit-public-mcp-server ·
+autodesk.com/solutions/autodesk-mcp-servers · aps.autodesk.com/en/docs/design-automation/v3 ·
+dev.to/grove_chatforest/construction-architecture-mcp-servers-revit-autocad-sketchup-rhino-archicad-tekla-51o ·
+pro.houzz.com/pro-help/r/what-integrations-does-houzz-pro-support
+
 ## 🔴 "Not possible" is the very last answer, and almost never the answer
 
 Aviv, 22.11.2026: *"התשובה של אין חיבור או אי אפשר, היא תשובה מבחינתנו ממש אחרונה, אחרונה, אחרונה,
