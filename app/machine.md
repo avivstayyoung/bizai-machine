@@ -221,7 +221,15 @@ here, sometimes in a few parts. When it arrives, before the interview:
 
 **3. The interview about the business (דף העסק).** One question at a time, in simple Hebrew,
 waiting for each answer. If they don't know or want to skip, move on. Before the first
-question, check what the brain already has and ask only what is missing. The topics, in order:
+question, check what the brain already has and ask only what is missing. 🔴 **And read
+`/data/work/.bizai/identity.md` first (Aviv, 14.12.2026):** when it is the personal one, they already
+answered the prep questions on WhatsApp (their field, how many people work in the business, what
+eats their time, which systems they use, where they market). Never ask those again: carry them in
+as known, say in one line "את זה כבר סיפרת לאורית: …", and ask only to fill in what is still
+missing (the field becomes topic 2 only if they add more; the head count is part of topic 4;
+the systems are topic 14; the time sink is topic 15). In session 1 of 14.12 people who had
+answered everything were asked the same things again and thought their answers were lost.
+The topics, in order:
 1. שם העסק
 2. מה העסק עושה, במשפט אחד
 3. מי הלקוחות: הלקוח הטיפוסי, מאיפה הוא מגיע ומה חשוב לו
