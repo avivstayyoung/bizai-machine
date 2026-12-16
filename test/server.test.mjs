@@ -127,3 +127,40 @@ test('installBrain: no zip in the image is not an error, and nothing is marked',
   assert.equal(installBrain(home, pathm.join(home, 'missing.zip')), 'no_zip');
   assert.ok(!fsm.existsSync(pathm.join(home, '.mind-plugin', '.installed')));
 });
+
+test('🔴 was connected, lost the login after the window: the window opens again by itself (Aviv, 16.12)', async (t) => {
+  const m = await boot({ SETUP_WINDOW_MIN: '0', FAKE_RC_SECONDS: '1', RELOGIN_POLL_MS: '300' }, { loggedIn: true }); t.after(m.stop);
+  await new Promise((res) => setTimeout(res, 300));
+  let s = await (await fetch(m.base + '/api/state')).json();
+  assert.equal(s.loggedIn, true);
+  assert.equal(s.windowOpen, false, 'a connected machine shows an open window');
+  fs.rmSync(path.join(m.state, 'loggedin'));
+  s = await (await fetch(m.base + '/api/state')).json();
+  assert.equal(s.windowOpen, true, 'a machine that lost its login stays closed');
+  assert.equal(s.lost, true);
+  const r = await post(m.base, '/api/login/start');
+  assert.equal(r.status, 200, 'the login could not start again without a restart');
+  // Mutation: drop the wasConnected() branch in setupWindowOpen -> 403 here.
+});
+
+test('a fresh machine past its window stays closed (never connected)', async (t) => {
+  const m = await boot({ SETUP_WINDOW_MIN: '0' }); t.after(m.stop);
+  const s = await (await fetch(m.base + '/api/state')).json();
+  assert.equal(s.windowOpen, false);
+  assert.equal(s.lost, false);
+  assert.equal((await post(m.base, '/api/login/start')).status, 403);
+});
+
+test('a login that comes back restarts remote-control without a restart of the machine', async (t) => {
+  const m = await boot({ FAKE_RC_SECONDS: '1', RELOGIN_POLL_MS: '300' }, { loggedIn: true }); t.after(m.stop);
+  await new Promise((res) => setTimeout(res, 300));
+  fs.rmSync(path.join(m.state, 'loggedin'));
+  await new Promise((res) => setTimeout(res, 2500));
+  assert.match(m.out(), /needs a Claude login/);
+  fs.writeFileSync(path.join(m.state, 'loggedin'), '');
+  await new Promise((res) => setTimeout(res, 1500));
+  assert.match(m.out(), /login is back; starting remote-control/);
+  const starts = fs.readFileSync(path.join(m.state, 'rc.log'), 'utf8').trim().split('\n').length;
+  assert.ok(starts >= 2, `remote-control did not start again (starts=${starts})`);
+  // Mutation: drop watchForLogin() from the exit handler -> starts stays 1.
+});

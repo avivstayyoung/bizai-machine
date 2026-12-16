@@ -91,7 +91,7 @@ async function refresh() {
     $('sub').textContent = 'הכל מוכן.';
     $('rcState').innerHTML = s.remoteControl ? '<span class="ok">המחשב זמין עכשיו באפליקציה.</span>' : '<span class="warn">המחשב מתחבר מחדש, זה לוקח עד דקה.</span>';
   } else if (!nonce) {
-    if (s.windowOpen) { show('connect'); $('sub').textContent = 'עוד שני שלבים קצרים והמחשב מוכן.'; }
+    if (s.windowOpen) { show('connect'); $('sub').textContent = s.lost ? 'המחשב התנתק מ-Claude. שני שלבים קצרים, והוא מחובר שוב.' : 'עוד שני שלבים קצרים והמחשב מוכן.'; }
     else { show('closed'); $('sub').textContent = ''; }
   }
 }

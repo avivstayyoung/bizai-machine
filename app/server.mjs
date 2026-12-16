@@ -19,6 +19,12 @@
 // page say "connected" when they did not connect it should delete the service.
 // Not closed because the only closing option (a setup code shown in Railway's
 // Variables tab) is exactly the token-copying step this machine exists to remove.
+//
+// 🔴 A machine that WAS connected and lost its Claude login reopens the window by
+// itself, for as long as it stays logged out (Aviv, 16.12.2026, "מאשר"). Until then
+// the only way back was Railway → Restart, and participants were stuck after updates
+// (Ronit, sun). The exposure is the same as a fresh machine's: only while nobody is
+// logged in, on the same random address. The marker is WAS_CONNECTED on the volume.
 
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
@@ -34,6 +40,10 @@ const SETUP_WINDOW_MIN = Number(process.env.SETUP_WINDOW_MIN || 60);
 const PERMISSION_MODE = process.env.PERMISSION_MODE || 'bypassPermissions';
 export const MACHINE_NAME = safeName(process.env.MACHINE_NAME || 'BizAI');
 const STARTED_AT = Date.now();
+const RELOGIN_POLL_MS = Number(process.env.RELOGIN_POLL_MS || 60000);
+const wasConnectedPath = () => path.join(HOME, '.bizai-was-connected');
+export function markConnected() { try { fs.writeFileSync(wasConnectedPath(), new Date().toISOString()); } catch {} }
+export function wasConnected() { try { return fs.existsSync(wasConnectedPath()); } catch { return false; } }
 
 export function safeName(s) {
   const clean = String(s).replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 40);
@@ -119,13 +129,20 @@ export function installBrain(home = HOME, zip = BRAIN_ZIP) {
 // ---------- auth ----------
 export function authStatus() {
   const r = spawnSync(CLAUDE, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 20000, env: process.env });
-  try { return JSON.parse(r.stdout); } catch { return { loggedIn: false }; }
+  // A newer CLI can print a notice before the JSON; read the object wherever it is.
+  const out = String(r.stdout || '');
+  try { return JSON.parse(out); } catch {}
+  const m = out.match(/\{[\s\S]*\}/);
+  try { return m ? JSON.parse(m[0]) : { loggedIn: false }; } catch { return { loggedIn: false }; }
 }
 
 let login = null; // { proc, url, nonce, out, done, ok }
 
-export function setupWindowOpen(now = Date.now()) {
-  return now - STARTED_AT < SETUP_WINDOW_MIN * 60000;
+export function setupWindowOpen(now = Date.now(), loggedIn = null) {
+  if (now - STARTED_AT < SETUP_WINDOW_MIN * 60000) return true;
+  // A machine that was connected and is logged out now: open again, until it is connected.
+  if (!wasConnected()) return false;
+  return !(loggedIn ?? authStatus().loggedIn);
 }
 
 function startLogin() {
@@ -191,7 +208,7 @@ function startRemoteControl() {
     rc.proc = null; rc.running = false; rc.lastExit = Date.now();
     log(`remote-control exited ${code}`);
     if (rc.stopped) return;
-    if (rc.needsLogin || !authStatus().loggedIn) { rc.needsLogin = true; log('remote-control needs a Claude login; waiting for setup'); return; }
+    if (rc.needsLogin || !authStatus().loggedIn) { rc.needsLogin = true; log('remote-control needs a Claude login; waiting for setup'); watchForLogin(); return; }
     rc.restarts++;
     const delay = Math.min(60000, 3000 * 2 ** Math.min(rc.restarts - 1, 5));
     log(`restarting remote-control in ${delay / 1000}s`);
@@ -199,6 +216,18 @@ function startRemoteControl() {
   });
   // A run that stays up for 10 minutes resets the backoff.
   setTimeout(() => { if (rc.proc === proc) rc.restarts = 0; }, 600000).unref();
+}
+
+// A "needs login" that was a false alarm (a slow or odd `auth status`), or a login
+// that came back, must not leave the machine off the app until a restart.
+let watching = null;
+function watchForLogin() {
+  if (watching) return;
+  watching = setInterval(() => {
+    if (rc.proc || rc.stopped) { clearInterval(watching); watching = null; return; }
+    if (authStatus().loggedIn) { clearInterval(watching); watching = null; log('login is back; starting remote-control'); startRemoteControl(); }
+  }, RELOGIN_POLL_MS);
+  watching.unref?.();
 }
 
 // ---------- HTTP ----------
@@ -221,13 +250,15 @@ function volumeMounted() {
 
 export function stateNow() {
   const auth = authStatus();
+  const open = setupWindowOpen(Date.now(), !!auth.loggedIn);
   return {
     loggedIn: !!auth.loggedIn,
+    lost: !auth.loggedIn && wasConnected(),
     machine: MACHINE_NAME,
     remoteControl: rc.running,
-    windowOpen: setupWindowOpen(),
+    windowOpen: open,
     volume: volumeMounted(),
-    log: setupWindowOpen() ? ring.slice(-25) : [],
+    log: open ? ring.slice(-25) : [],
   };
 }
 
@@ -239,7 +270,7 @@ export const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && url.pathname === '/api/login/start') {
     if (authStatus().loggedIn) return send(res, 409, { error: 'already_connected' });
-    if (!setupWindowOpen()) return send(res, 403, { error: 'window_closed' });
+    if (!setupWindowOpen(Date.now(), false)) return send(res, 403, { error: 'window_closed' });
     const s = startLogin();
     await waitFor(() => s.url || s.done, 20000);
     if (!s.url) return send(res, 500, { error: 'no_login_url', detail: s.out.slice(-400) });
@@ -249,7 +280,7 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/login/code') {
     const body = await readBody(req);
     if (!login || login.done || body.nonce !== login.nonce) return send(res, 409, { error: 'no_login_in_progress' });
-    if (!setupWindowOpen()) return send(res, 403, { error: 'window_closed' });
+    if (!setupWindowOpen(Date.now(), false)) return send(res, 403, { error: 'window_closed' });
     const code = String(body.code || '').trim();
     if (!code || code.length > 2000) return send(res, 400, { error: 'empty_code' });
     const s = login;
@@ -261,6 +292,7 @@ export const server = http.createServer(async (req, res) => {
       return send(res, 400, { error: 'login_failed', detail: s.out.slice(-300) });
     }
     log('claude login ok');
+    markConnected();
     installBrain();
     startRemoteControl();
     return send(res, 200, { ok: true });
@@ -273,8 +305,8 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   seedClaudeConfig();
   installBrain();
   server.listen(PORT, '0.0.0.0', () => log(`BizAI machine "${MACHINE_NAME}" listening on ${PORT}`));
-  if (authStatus().loggedIn) startRemoteControl();
-  else log('waiting for Claude login on the setup page');
+  if (authStatus().loggedIn) { markConnected(); startRemoteControl(); }
+  else { log('waiting for Claude login on the setup page'); if (wasConnected()) watchForLogin(); }
   const stop = () => { rc.stopped = true; rc.proc?.kill('SIGTERM'); process.exit(0); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
