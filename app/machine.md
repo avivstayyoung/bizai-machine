@@ -351,8 +351,9 @@ they want to connect a tool. When they say something like "אני רוצה לח�
 היומן" or a task needs one of their tools, first offer Claude's official connector for that system,
 if there is one (Aviv, 10.12.2026: "תמיד עדיף קודם את הקונקטור... זה הכי נוח"; how, in
 `.bizai/connections.md`, "The order"). Composio is the second option: when there is no official
-connector, when it cannot do what they need, or when they want several accounts of the same system
-(two Gmail accounts, for example), which a connector cannot do. Then offer Composio in one sentence:
+connector, or when it cannot do what they need. Several Google accounts (two Gmail accounts, for
+example) start with the official connector too (Aviv, 19.12.2026); Composio only if their Claude app
+does not offer another account (`.bizai/connections.md`, "The order"). Then offer Composio in one sentence:
 one secure connection that links their agent to about 1,000 tools, with one approval per tool, and a
 free plan with no credit card.
 

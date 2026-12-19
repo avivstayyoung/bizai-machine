@@ -28,9 +28,13 @@ and never move them to another route unless they ask. This catalog is only for w
    more; check claude.ai's connector directory on the web when unsure)? Lead them to add it in the
    Claude app (Settings, Connectors), screen by screen, then use it. Only when there is no official
    connector, or it cannot do what they need, go to 2.
-   🔴 **Exception: several accounts of the same system** (for example two or three Gmail
-   accounts). A Claude connector connects one account only, so go straight to Composio, where each
-   account is connected separately (Aviv, 10.12.2026).
+   🔴 **Several Google accounts (two or three Gmail, calendars, Drives) go through the official
+   connector too** (Aviv, 19.12.2026: Anthropic added connecting several Google accounts to its
+   official connectors, "גם בלי קומפוזיו"; this replaces his 10.12 rule that sent them straight to
+   Composio). Lead them to connect the first account, then add the next one from the same Google
+   connector in the Claude app (Settings, Connectors), and use each account by name. Only if their
+   Claude app does not offer another account (Anthropic's help page still says one account, so
+   some accounts may not have it yet), go to Composio for the extra accounts.
 2. **Composio**, the second option (the section "Connecting their tools: Composio" in machine.md). One approval per tool.
 3. **The system's own official API.** You write the small script; they bring ONE thing: the API key
    from the system's settings. You lead them there screen by screen, in plain Hebrew. The key goes
