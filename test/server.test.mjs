@@ -164,3 +164,31 @@ test('a login that comes back restarts remote-control without a restart of the m
   assert.ok(starts >= 2, `remote-control did not start again (starts=${starts})`);
   // Mutation: drop watchForLogin() from the exit handler -> starts stays 1.
 });
+
+test('🔴 a machine prepared for one participant (CLAIM_KEY): only the personal link connects, and the window never times out (Aviv, 19.12)', async (t) => {
+  const m = await boot({ CLAIM_KEY: 'k-123456', SETUP_WINDOW_MIN: '0' }); t.after(m.stop);
+  const page = await (await fetch(m.base + '/')).text();
+  assert.match(page, /הקישור האישי/);
+  let s = await (await fetch(m.base + '/api/state')).json();
+  assert.equal(s.windowOpen, false);
+  assert.equal(s.needLink, true);
+  assert.deepEqual(s.log, []);
+  let r = await post(m.base, '/api/login/start');
+  assert.equal(r.status, 403);
+  r = await fetch(m.base + '/api/login/start', { method: 'POST', headers: { 'x-claim-key': 'wrong' } });
+  assert.equal(r.status, 403);
+  const H = { 'content-type': 'application/json', 'x-claim-key': 'k-123456' };
+  s = await (await fetch(m.base + '/api/state', { headers: H })).json();
+  assert.equal(s.windowOpen, true, 'window open past SETUP_WINDOW_MIN for the key holder');
+  assert.equal(s.needLink, false);
+  r = await fetch(m.base + '/api/login/start', { method: 'POST', headers: H });
+  assert.equal(r.status, 200);
+  const { nonce } = await r.json();
+  r = await post(m.base, '/api/login/code', { code: 'good-code', nonce });
+  assert.equal(r.status, 403, 'the code step also needs the key');
+  r = await fetch(m.base + '/api/login/code', { method: 'POST', headers: H, body: JSON.stringify({ code: 'good-code', nonce }) });
+  assert.equal(r.status, 200);
+  s = await (await fetch(m.base + '/api/state')).json();
+  assert.equal(s.loggedIn, true);
+  assert.equal(s.needLink, false);
+});

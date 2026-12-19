@@ -41,6 +41,18 @@ const PERMISSION_MODE = process.env.PERMISSION_MODE || 'bypassPermissions';
 export const MACHINE_NAME = safeName(process.env.MACHINE_NAME || 'BizAI');
 const STARTED_AT = Date.now();
 const RELOGIN_POLL_MS = Number(process.env.RELOGIN_POLL_MS || 60000);
+// 🔴 A machine we prepare in advance for one participant (Aviv, 19.12.2026, the session-1 pilot:
+// "אני רוצה שהכל יהיה להם מוכן"). It waits days for them, so the 60-minute window after start
+// is useless; instead the window stays open until Claude is connected, but ONLY for whoever
+// holds the personal link (https://<machine>/#k=<CLAIM_KEY>). That also closes the known gap
+// above: without the key nobody can connect their Claude account to this machine.
+// Unset (every machine deployed from the template by the participant): nothing changes.
+const CLAIM_KEY = String(process.env.CLAIM_KEY || '').trim();
+export function claimOk(k) {
+  if (!CLAIM_KEY) return true;
+  const a = Buffer.from(String(k || '')), b = Buffer.from(CLAIM_KEY);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 const wasConnectedPath = () => path.join(HOME, '.bizai-was-connected');
 export function markConnected() { try { fs.writeFileSync(wasConnectedPath(), new Date().toISOString()); } catch {} }
 export function wasConnected() { try { return fs.existsSync(wasConnectedPath()); } catch { return false; } }
@@ -139,6 +151,7 @@ export function authStatus() {
 let login = null; // { proc, url, nonce, out, done, ok }
 
 export function setupWindowOpen(now = Date.now(), loggedIn = null) {
+  if (CLAIM_KEY) return !(loggedIn ?? authStatus().loggedIn);
   if (now - STARTED_AT < SETUP_WINDOW_MIN * 60000) return true;
   // A machine that was connected and is logged out now: open again, until it is connected.
   if (!wasConnected()) return false;
@@ -248,15 +261,16 @@ function volumeMounted() {
   try { return fs.readFileSync('/proc/mounts', 'utf8').split('\n').some((l) => l.split(' ')[1] === '/data'); } catch { return true; }
 }
 
-export function stateNow() {
+export function stateNow(key = null) {
   const auth = authStatus();
-  const open = setupWindowOpen(Date.now(), !!auth.loggedIn);
+  const open = setupWindowOpen(Date.now(), !!auth.loggedIn) && claimOk(key);
   return {
     loggedIn: !!auth.loggedIn,
     lost: !auth.loggedIn && wasConnected(),
     machine: MACHINE_NAME,
     remoteControl: rc.running,
     windowOpen: open,
+    needLink: !!CLAIM_KEY && !auth.loggedIn && !claimOk(key),
     volume: volumeMounted(),
     log: open ? ring.slice(-25) : [],
   };
@@ -266,10 +280,11 @@ export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true });
   if (req.method === 'GET' && url.pathname === '/') return send(res, 200, fs.readFileSync(new URL('./page.html', import.meta.url), 'utf8'), 'text/html');
-  if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, stateNow());
+  if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, stateNow(req.headers['x-claim-key']));
 
   if (req.method === 'POST' && url.pathname === '/api/login/start') {
     if (authStatus().loggedIn) return send(res, 409, { error: 'already_connected' });
+    if (!claimOk(req.headers['x-claim-key'])) return send(res, 403, { error: 'need_personal_link' });
     if (!setupWindowOpen(Date.now(), false)) return send(res, 403, { error: 'window_closed' });
     const s = startLogin();
     await waitFor(() => s.url || s.done, 20000);
@@ -280,6 +295,7 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/login/code') {
     const body = await readBody(req);
     if (!login || login.done || body.nonce !== login.nonce) return send(res, 409, { error: 'no_login_in_progress' });
+    if (!claimOk(req.headers['x-claim-key'])) return send(res, 403, { error: 'need_personal_link' });
     if (!setupWindowOpen(Date.now(), false)) return send(res, 403, { error: 'window_closed' });
     const code = String(body.code || '').trim();
     if (!code || code.length > 2000) return send(res, 400, { error: 'empty_code' });

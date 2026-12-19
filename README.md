@@ -17,6 +17,9 @@ lives on this machine: no local install, no token copied anywhere.
 - Source: this repo. Volume mounted at `/data`. Public HTTP networking on.
 - Optional variables: `MACHINE_NAME` (shown in the Claude app), `SETUP_WINDOW_MIN` (default 60),
   `PERMISSION_MODE` (default `bypassPermissions`).
+- `CLAIM_KEY` (only on a machine we prepare in advance for one participant): the setup window
+  stays open until Claude is connected, but only through the personal link
+  `https://<machine>/#k=<CLAIM_KEY>`. Without it the page says to open the personal link.
 
 ## Files
 - `app/server.mjs`: setup page + Remote Control supervisor (restart with backoff, stops when logged out).

@@ -74,14 +74,24 @@
     <p>כדי לפתוח אותו שוב: ב-Railway, לוחצים על המחשב, ואז Restart.</p>
   </div>
 
+  <div class="card hidden" id="needLink">
+    <p class="big">המחשב הזה מחכה לכם</p>
+    <p>פותחים אותו מהקישור האישי ששלחנו לכם בוואטסאפ, ולא מכתובת שהוקלדה או הועתקה בלי הסוף שלה.</p>
+  </div>
+
   <details id="diag" class="hidden"><summary>פרטים טכניים (למדריך)</summary><pre id="log"></pre></details>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 let nonce = null;
-function show(id) { for (const s of ['connect','approve','done','closed']) $(s).classList.toggle('hidden', s !== id); }
+// The personal link of a machine prepared in advance: https://<machine>/#k=<key>. Kept in this
+// tab only, sent as a header, and never in the address the server logs.
+const KEY = (new URLSearchParams(location.hash.slice(1)).get('k') || sessionStorage.getItem('bizai-k') || '');
+if (KEY) sessionStorage.setItem('bizai-k', KEY);
+const H = KEY ? { 'x-claim-key': KEY } : {};
+function show(id) { for (const s of ['connect','approve','done','closed','needLink']) $(s).classList.toggle('hidden', s !== id); }
 async function refresh() {
-  const s = await (await fetch('/api/state')).json();
+  const s = await (await fetch('/api/state', { headers: H })).json();
   $('noVolume').classList.toggle('hidden', s.volume);
   $('mname').textContent = s.machine;
   $('log').textContent = (s.log || []).join('\n');
@@ -92,12 +102,12 @@ async function refresh() {
     $('rcState').innerHTML = s.remoteControl ? '<span class="ok">המחשב זמין עכשיו באפליקציה.</span>' : '<span class="warn">המחשב מתחבר מחדש, זה לוקח עד דקה.</span>';
   } else if (!nonce) {
     if (s.windowOpen) { show('connect'); $('sub').textContent = s.lost ? 'המחשב התנתק מ-Claude. שני שלבים קצרים, והוא מחובר שוב.' : 'עוד שני שלבים קצרים והמחשב מוכן.'; }
-    else { show('closed'); $('sub').textContent = ''; }
+    else { show(s.needLink ? 'needLink' : 'closed'); $('sub').textContent = ''; }
   }
 }
 $('startBtn').onclick = async () => {
   $('startBtn').disabled = true; $('startBtn').textContent = 'מכינים…';
-  const r = await fetch('/api/login/start', { method: 'POST' });
+  const r = await fetch('/api/login/start', { method: 'POST', headers: H });
   const j = await r.json();
   $('startBtn').disabled = false; $('startBtn').textContent = 'התחברות ל-Claude';
   if (!r.ok) { alert(j.error === 'already_connected' ? 'המחשב כבר מחובר.' : 'משהו לא עבד. נסו שוב בעוד דקה.'); return refresh(); }
@@ -107,11 +117,11 @@ $('codeBtn').onclick = async () => {
   const code = $('code').value.trim();
   if (!code) { $('codeMsg').textContent = 'צריך להדביק את הקוד קודם.'; return; }
   $('codeBtn').disabled = true; $('codeMsg').textContent = 'מחברים, עד חצי דקה…';
-  const r = await fetch('/api/login/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, nonce }) });
+  const r = await fetch('/api/login/code', { method: 'POST', headers: { 'content-type': 'application/json', ...H }, body: JSON.stringify({ code, nonce }) });
   $('codeBtn').disabled = false;
   if (r.ok) { nonce = null; $('codeMsg').textContent = ''; return refresh(); }
   $('codeMsg').innerHTML = '<span class="warn">הקוד לא התקבל. לוחצים שוב על "פתיחת מסך האישור", מעתיקים קוד חדש ומדביקים.</span>';
-  const j2 = await (await fetch('/api/login/start', { method: 'POST' })).json().catch(() => ({}));
+  const j2 = await (await fetch('/api/login/start', { method: 'POST', headers: H })).json().catch(() => ({}));
   if (j2.url) { nonce = j2.nonce; $('authLink').href = j2.url; $('code').value = ''; }
 };
 refresh(); setInterval(() => { if (!nonce) refresh(); }, 5000);
