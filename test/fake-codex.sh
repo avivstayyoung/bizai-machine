@@ -22,6 +22,16 @@ case "$1 $2" in
     if [ -n "$FAKE_CX_RC_FAIL" ]; then echo "Error: Remote control is enabled on vm but the connection is errored." >&2; exit 1; fi
     echo "WARNING: something unrelated on stdout first"
     echo '{"mode":"daemon","status":"connected","serverName":"a1b2c3d4","environmentId":"env_test","timedOut":false,"daemon":{"status":"started"}}'; exit 0 ;;
+  "remote-control stop") exit 0 ;;
+  "remote-control --no-daemon")
+    # Lines copied from codex-cli 0.180.0 run in the foreground with RUST_LOG (29.12), IDs neutral.
+    if [ -n "$FAKE_CX_RC_FAIL" ]; then
+      echo "Starting app-server with remote control enabled..."
+      printf '2026-12-29T11:15:00.657683Z  \033[32mINFO\033[0m codex_app_server_transport::transport::remote_control::websocket: remote control websocket status changed previous_status=Connecting next_status=Errored previous_environment_id=None next_environment_id=None installation_id=inst server_name=vm\n' >&2
+      printf '2026-12-29T11:15:00.658061Z  \033[33mWARN\033[0m codex_app_server_transport::transport::remote_control::websocket: failed to connect to app-server remote control websocket websocket_url=wss://chatgpt.com/backend-api/wham/remote/control/server installation_id=inst server_name=vm error=remote control requires ChatGPT authentication error_kind=PermissionDenied reconnect_attempt=1 reconnect_delay=3.9s has_enrollment=false server_id=None environment_id=None subscribe_cursor_present=false\n' >&2
+    fi
+    # Like the real one, it stays up until it is stopped.
+    sleep 60; exit 0 ;;
   "remote-control pair")
     echo '{"pairingCode":"long-secret","manualPairingCode":"ABCD-EFGH","environmentId":"env_test","expiresAt":1700000000}'; exit 0 ;;
   "plugin marketplace") exit 0 ;;

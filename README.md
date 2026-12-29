@@ -54,5 +54,12 @@ whether `codex remote-control` connects from a Railway container, the pairing in
 which name and folder a conversation from the app gets. OpenAI marks `codex remote-control` as
 experimental. The first real machine is the test; the setup page shows the log while the window is open.
 
+29.12.2026, first real machine: the login passed and `remote-control start` answered only "the connection
+is errored". The reason is in Codex's internal log, not in that answer. On the first failure the machine
+now stops the background server, runs `codex remote-control --no-daemon` for up to 20 seconds with
+`RUST_LOG=warn,codex_app_server_transport=info`, and writes the `error=` and `error_kind=` of the failed
+connection to the log as `codex remote-control reason: ...` (format checked on Codex CLI 0.180.0 without a
+login: "remote control requires ChatGPT authentication (PermissionDenied)"). Once per failure streak.
+
 Known limit, not ours to fix: the brain's nightly tidy-up calls `claude`. On a machine connected only
 to Codex the brain saves and reads, and the nightly tidy-up does not run (codex.md tells Codex so).

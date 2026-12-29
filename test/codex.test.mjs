@@ -119,6 +119,29 @@ test('remote control fails: the state says error and no pairing code is promised
   assert.equal((await r.json()).error, 'remote_control_failed');
 });
 
+test('remote control errored: the page log says why, from Codex\'s own log, and asks only once per failure', async (t) => {
+  const m = await boot({ FAKE_CX_RC_FAIL: '1' }, { codexIn: true }); t.after(m.stop);
+  assert.ok(await until(async () => (await state(m)).codex.reason === 'PermissionDenied'), m.out());
+  const s = await state(m);
+  assert.equal(s.codex.remote, 'error');
+  assert.ok(s.log.some((l) => l.includes('codex remote-control reason: remote control requires ChatGPT authentication (PermissionDenied)')), s.log.join('\n'));
+  assert.ok(!s.log.some((l) => /installation_id|websocket_url/.test(l)), 'only the reason, not the whole line');
+  const r = await post(m.base, '/api/codex/pair');
+  assert.equal(r.status, 500);
+  assert.equal((await r.json()).reason, 'PermissionDenied');
+  assert.equal(cxLog(m).match(/remote-control --no-daemon/g).length, 1, 'the foreground run is once per failure streak');
+  assert.match(cxLog(m), /remote-control stop[\s\S]*remote-control --no-daemon/);
+  const page = await (await fetch(m.base + '/')).text();
+  assert.match(page, /הסיבה כתובה בפרטים הטכניים למטה/);
+});
+
+test('remote control connected: no reason in the state', async (t) => {
+  const m = await boot({}, { codexIn: true }); t.after(m.stop);
+  assert.ok(await until(async () => (await state(m)).codex.remote === 'connected'));
+  assert.equal((await state(m)).codex.reason, undefined);
+  assert.doesNotMatch(cxLog(m), /--no-daemon/);
+});
+
 test('a machine without codex at all (an image from before 2.12): Claude side is untouched', async (t) => {
   const m = await boot({ CODEX_BIN: path.join(os.tmpdir(), 'no-such-codex') }); t.after(m.stop);
   const s = await state(m);
