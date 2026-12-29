@@ -415,7 +415,8 @@ function runCodexJson(args, ms = 90000) {
     proc.stdout.on('data', (b) => { out += b; });
     proc.stderr.on('data', (b) => { err += b; });
     proc.on('error', (e) => { clearTimeout(kill); resolve({ code: -1, json: null, err: e.message }); });
-    proc.on('exit', (code) => {
+    // 'close', not 'exit': stdout can still be arriving after the process exits.
+    proc.on('close', (code) => {
       clearTimeout(kill);
       let json = null;
       // One JSON object on stdout; warnings may come before it.
