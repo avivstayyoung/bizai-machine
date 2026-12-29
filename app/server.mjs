@@ -403,7 +403,7 @@ function startCodexLogin() {
 // 🔴 Experimental on OpenAI's side (the CLI itself marks the command so), and
 // not run end to end by us before this was written: the first real machine is
 // the test. Every answer is logged, and the page shows the log during setup.
-const cx = { status: 'off', name: null, busy: false, timer: null, lastError: null };
+const cx = { status: 'off', name: null, busy: false, timer: null, lastError: null, reason: null, diagnosed: false };
 
 function runCodexJson(args, ms = 90000) {
   return new Promise((resolve) => {
@@ -426,6 +426,52 @@ function runCodexJson(args, ms = 90000) {
   });
 }
 
+// Why remote control is errored (29.12.2026). The daemon answers only "the
+// connection is errored"; the reason (OpenAI's answer) goes to Codex's internal
+// log, which the page never showed. Run in the foreground for a moment with the
+// remote-control transport logging, Codex prints that reason on stderr, e.g.
+// "failed to connect to app-server remote control websocket ... error=remote
+// control requires ChatGPT authentication error_kind=PermissionDenied" (seen on
+// codex-cli 0.180.0). Once per failure streak, not every two minutes: the
+// background server is stopped for it, and the next round brings it back.
+export function codexRemoteReason(text) {
+  for (const l of stripAnsi(text).split('\n')) {
+    if (/remote_control/.test(l) && /next_status=Connected\b/.test(l)) return { connected: true };
+    if (!/remote_control/.test(l) || !/\b(WARN|ERROR)\b/.test(l)) continue;
+    const m = l.match(/\berror=(.+?)(?: error_kind=(\S+)| reconnect_attempt=| has_enrollment=|$)/);
+    if (m) return { error: m[1].trim().slice(0, 200), kind: m[2] || null };
+  }
+  return null;
+}
+
+function diagnoseCodexRemote(ms = 20000) {
+  return new Promise((resolve) => {
+    let proc = null, buf = '', done = false;
+    const finish = (found) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { proc?.kill('SIGKILL'); } catch {}
+      if (found?.error) { cx.reason = found.kind || 'other'; log(`codex remote-control reason: ${found.error}${found.kind ? ` (${found.kind})` : ''}`); }
+      else if (found?.connected) { cx.reason = null; log('codex remote-control reason: none, it connected in the foreground; the background server is tried again'); }
+      else log('codex remote-control reason: not found in Codex\'s log');
+      resolve();
+    };
+    const timer = setTimeout(() => finish(null), ms);
+    runCodexJson(['remote-control', 'stop'], 15000).then(() => {
+      if (done) return;
+      try {
+        proc = spawn(CODEX, ['remote-control', '--no-daemon'], { cwd: WORK_DIR, env: { ...process.env, RUST_LOG: 'warn,codex_app_server_transport=info' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch { return finish(null); }
+      const read = (b) => { buf += b; const f = codexRemoteReason(buf); if (f) finish(f); };
+      proc.stdout.on('data', read);
+      proc.stderr.on('data', read);
+      proc.on('error', () => finish(null));
+      proc.on('close', () => finish(codexRemoteReason(buf)));
+    });
+  });
+}
+
 export async function startCodexRemote() {
   if (cx.busy) return cx.status;
   cx.busy = true;
@@ -435,9 +481,11 @@ export async function startCodexRemote() {
     if (r.code === 0 && (status === 'connected' || status === 'connecting')) {
       if (cx.status !== status) log(`codex remote-control: ${status} as ${r.json.serverName || '?'}`);
       cx.status = status; cx.name = r.json.serverName || cx.name; cx.lastError = null;
+      cx.reason = null; cx.diagnosed = false;
     } else {
       if (cx.lastError !== r.err) log(`codex remote-control failed (${r.code}): ${r.err}`);
       cx.status = 'error'; cx.lastError = r.err;
+      if (!cx.diagnosed) { cx.diagnosed = true; await diagnoseCodexRemote(); }
     }
   } finally { cx.busy = false; }
   if (!cx.timer) cx.timer = setInterval(() => { if (codexStatus().loggedIn) startCodexRemote(); else cx.status = 'off'; }, 120000).unref();
@@ -474,7 +522,8 @@ export function stateNow(key = null) {
     windowOpen: open,
     needLink: !!CLAIM_KEY && !auth.loggedIn && !claimOk(key),
     // remote: off | connecting | connected | error. name: what the ChatGPT app calls this machine.
-    codex: { loggedIn: codexIn, remote: codexIn ? cx.status : 'off', name: cx.name },
+    // reason: what OpenAI answered when remote control is errored (e.g. PermissionDenied), only then.
+    codex: { loggedIn: codexIn, remote: codexIn ? cx.status : 'off', name: cx.name, reason: codexIn && cx.status === 'error' && cx.reason ? cx.reason : undefined },
     volume: volumeMounted(),
     log: open ? ring.slice(-25) : [],
   };
@@ -541,7 +590,7 @@ export const server = http.createServer(async (req, res) => {
     if (!claimOk(req.headers['x-claim-key'])) return send(res, 403, { error: 'need_personal_link' });
     if (!setupWindowOpen()) return send(res, 403, { error: 'window_closed' });
     const st = await startCodexRemote();
-    if (st === 'error') return send(res, 500, { error: 'remote_control_failed', detail: cx.lastError });
+    if (st === 'error') return send(res, 500, { error: 'remote_control_failed', detail: cx.lastError, reason: cx.reason });
     const r = await runCodexJson(['remote-control', 'pair', '--json'], 45000);
     const code = r.json?.manualPairingCode || r.json?.manual_pairing_code;
     if (r.code !== 0 || !code) { log(`codex pair failed (${r.code}): ${r.err}`); return send(res, 500, { error: 'pair_failed', detail: r.err }); }

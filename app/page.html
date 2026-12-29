@@ -147,7 +147,7 @@ async function refresh() {
     $('cxName').textContent = cx.name || '';
     $('cxNameWrap').classList.toggle('hidden', !cx.name);
     $('cxState').innerHTML = cx.remote === 'connected' ? '<span class="ok">המחשב זמין עכשיו לאפליקציה.</span>'
-      : cx.remote === 'error' ? '<span class="warn">המחשב לא הצליח להתחבר לשירות של ChatGPT. מרימים יד, או שואלים ב-AskBiz.</span>'
+      : cx.remote === 'error' ? '<span class="warn">המחשב לא הצליח להתחבר לשירות של ChatGPT. מרימים יד, או שואלים ב-AskBiz. הסיבה כתובה בפרטים הטכניים למטה.</span>'
       : '<span class="warn">המחשב מתחבר, זה לוקח עד דקה.</span>';
   } else if (!nonce && !cxPending) {
     if (s.windowOpen) { show('connect'); $('sub').textContent = s.lost ? 'המחשב התנתק מ-Claude. שני שלבים קצרים, והוא מחובר שוב.' : 'עוד שני שלבים קצרים והמחשב מוכן.'; }
